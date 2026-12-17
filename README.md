@@ -1,32 +1,17 @@
-# SARA - Personal AI Assistant (Android)
+# SARA AI (updated starter build)
 
-## Build kaise karein
-1. Android Studio (Hedgehog ya naya) kholo -> Open -> SARA folder select karo.
-2. Gradle sync hone do (File -> Sync Project with Gradle Files).
-3. Build -> Build Bundle(s)/APK(s) -> Build APK(s). APK milega app/build/outputs/apk/debug/ mein.
-4. Phone mein APK install karo (Unknown apps allow karni padegi).
+## Included in this update
+- Local conversation history persists between app launches. The memory file is capped at approximately 30 MiB and keeps the newest messages when full.
+- Home screen shortcuts open the Android Clock/Alarm screen, Calendar event insertion screen, and Bluetooth settings. Android/device behavior may vary by manufacturer.
+- Existing Gemini chat, speech recognition, and text-to-speech features are retained.
 
-## Phone par setup
-1. App kholo, mic permission allow karo.
-2. Settings (gear icon) mein Gemini API key daalo (Google AI Studio se milti hai) aur SAVE dabao.
-3. Settings -> Accessibility -> Installed apps -> SARA -> ON karo.
-4. Xiaomi/MIUI par: Apps -> Manage apps -> SARA -> Autostart ON, aur "Display pop-up windows while running in background" ON.
+## Important limitations
+- The 30 MiB store is local chat-history storage, not a guaranteed human-like long-term memory or a cloud backup.
+- Alarm and Calendar shortcuts open Android system screens; they do not yet parse natural-language requests or silently create events.
+- Bluetooth shortcut opens system settings; Android does not allow ordinary apps to freely connect/disconnect devices without user/system authorization.
+- The current animated orb is not a 3D human avatar and does not provide facial expressions or lip-sync.
 
-## Kya kya kar sakti hai
-- Voice se baat (Speak to SARA)
-- Apps kholna (WhatsApp, YouTube, Chrome, Instagram, Maps, Gmail, Spotify)
-- YouTube search
-- WhatsApp message (number ke saath, confirmation ke baad)
-- Call lagana (confirmation ke baad)
-- Volume set karna
-- Settings pages kholna
-- Home / Back / Recents / Notifications
-- Alarm set karne ka screen
-- Torch on/off
-- Screen par button tap, text likhna, scroll (Accessibility ON hona zaroori)
+## Build
+Open this folder in Android Studio with Android SDK installed, sync Gradle, add your Gemini API key in Settings, then build the debug APK.
 
-## Limitations
-- Brightness aur WiFi/Bluetooth direct toggle is version mein nahi hai.
-- WhatsApp ke liye contact name nahi, number chahiye.
-- Banking apps accessibility block karti hain.
-- API key abhi phone ke SharedPreferences mein plain save hoti hai. Production ke liye EncryptedSharedPreferences use karein.
+The source project does not include a Gradle wrapper; Android Studio can import the Gradle project.
