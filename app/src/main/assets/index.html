@@ -47,6 +47,10 @@
   .toggle { display:flex; justify-content:space-between; align-items:center; margin-top:14px; font-size:15px; }
   .toggle input { width:22px; height:22px; accent-color:var(--cyan); }
   #msg { min-height:20px; color:#7dffb3; font-size:14px; margin-top:8px; }
+  .sel { width:100%; background:var(--card); border:1px solid var(--line); color:var(--text); border-radius:12px; padding:12px; font-size:15px; }
+  .vrow { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .vrow .name { flex:1; font-size:14px; color:#cfe9f5; }
+  .vrow input { background:var(--card); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:10px; font-size:14px; min-width:0; }
 </style>
 </head>
 <body>
@@ -76,13 +80,14 @@
       <button class="icon-btn" onclick="closeSettings()" aria-label="Back">←</button>
       <h2>Settings</h2>
     </div>
+
     <section>
-      <h3>AI BRAIN</h3>
+      <h3>AI BRAIN (GEMINI)</h3>
       <p id="keyState" class="muted"></p>
       <label>Gemini API key (khaali chhodo to purani key rahegi)</label>
       <div class="row">
         <input type="password" id="apiKey" placeholder="AIza...">
-        <button class="btn small" onclick="toggleKey()">Show</button>
+        <button class="btn small" onclick="toggleField('apiKey')">Show</button>
       </div>
       <label>Model</label>
       <input type="text" id="model" placeholder="gemini-2.0-flash">
@@ -91,27 +96,45 @@
       <label>Max output tokens (64 - 8192)</label>
       <input type="number" id="maxTokens" min="64" max="8192">
       <label>System prompt</label>
-      <textarea id="systemPrompt" rows="6"></textarea>
+      <textarea id="systemPrompt" rows="5"></textarea>
       <div class="btns">
         <button class="btn primary" onclick="saveSettings()">SAVE</button>
-        <button class="btn" onclick="testConn()">TEST CONNECTION</button>
+        <button class="btn" onclick="testGemini()">TEST GEMINI</button>
       </div>
-      <button class="btn" onclick="clearKey()">CLEAR KEY</button>
+      <button class="btn" onclick="clearGemini()">CLEAR GEMINI KEY</button>
       <div id="msg"></div>
     </section>
+
+    <section>
+      <h3>ELEVENLABS (OPTIONAL)</h3>
+      <p class="muted">Agar ElevenLabs key daalenge, to neeche har awaaz ka Voice ID bhi daalein. Bina key ke phone ki awaaz chalegi.</p>
+      <p id="elevenKeyState" class="muted"></p>
+      <label>ElevenLabs API key</label>
+      <div class="row">
+        <input type="password" id="elevenKey" placeholder="ElevenLabs key">
+        <button class="btn small" onclick="toggleField('elevenKey')">Show</button>
+      </div>
+      <button class="btn" onclick="clearEleven()">CLEAR ELEVENLABS KEY</button>
+    </section>
+
     <section>
       <h3>VOICE</h3>
+      <label>Active awaaz</label>
+      <select id="voicePreset" class="sel"></select>
       <label>Language tag (en-IN, hi-IN, en-US)</label>
       <input type="text" id="language" placeholder="en-IN">
-      <label>Speech speed: <span id="speedVal"></span></label>
-      <input type="range" id="speed" min="0.5" max="2" step="0.05" oninput="speedVal.textContent=this.value">
-      <label>Pitch: <span id="pitchVal"></span></label>
-      <input type="range" id="pitch" min="0.5" max="2" step="0.05" oninput="pitchVal.textContent=this.value">
-      <div class="toggle"><span>Auto speak replies</span><input type="checkbox" id="autoSpeak"></div>
+      <div class="toggle">
+        <span>Auto speak replies</span>
+        <input type="checkbox" id="autoSpeak">
+      </div>
+      <h3 style="margin-top:18px">AWAAZ LIST</h3>
+      <p class="muted">Har awaaz ke saamne ElevenLabs Voice ID daalein (khaali = phone ki awaaz). TEST se sun sakte hain.</p>
+      <div id="voiceList"></div>
     </section>
+
     <section>
       <h3>PRIVACY</h3>
-      <p class="muted">Chat history sirf is session mein rehti hai. API key phone ke andar save hoti hai aur sirf Google Gemini ko request ke time bheji jaati hai.</p>
+      <p class="muted">Chat history sirf is session mein rehti hai. API keys phone ke andar save hoti hain aur sirf sambandhit service ko request ke time bheji jaati hain.</p>
       <button class="btn" onclick="clearChat()">CLEAR CHAT</button>
     </section>
   </div>
@@ -120,8 +143,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const native = window.Android || {
-  startListening(){}, ask(t){}, loadSettings(){ return '{}'; },
-  saveSettings(){}, clearKey(){}, clearChat(){}, testConnection(){}
+  startListening(){}, ask(t){}, loadSettings(){ return '{}'; }, saveSettings(){},
+  clearKey(w){}, clearChat(){}, testConnection(){}, testVoice(p){}
 };
 const $ = id => document.getElementById(id);
 
@@ -282,53 +305,114 @@ function listen() { native.startListening(); }
 function quick(prompt) { native.ask(prompt); }
 
 const DEFAULTS = {
-  apiKey: '', model: 'gemini-2.0-flash', temperature: 0.7, maxTokens: 1024,
+  apiKey: '', elevenKey: '', model: 'gemini-2.0-flash', temperature: 0.7, maxTokens: 1024,
   systemPrompt: 'Tum SARA ho, ek advanced personal AI assistant. Tum ek friendly, calm, smart aur caring female AI assistant ho. Tum hamesha ye jaanti ho ki tum AI ho aur insaan hone ka dikhava nahi karti.',
-  language: 'en-IN', speed: 1, pitch: 1, autoSpeak: true
+  language: 'en-IN', autoSpeak: true, voicePreset: 'normal', elevenVoices: {}
 };
+
+const VOICES = [
+  { id: 'ladki', name: 'Ladki (Girl)' },
+  { id: 'ladka', name: 'Ladka (Boy)' },
+  { id: 'danger', name: 'Danger (Dark)' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'robot', name: 'Robot' },
+  { id: 'dheema', name: 'Dheema (Slow)' },
+  { id: 'tez', name: 'Tez (Fast)' },
+  { id: 'bachcha', name: 'Bachcha (Child)' },
+  { id: 'narrator', name: 'Narrator (Gehri)' }
+];
+
+function buildVoiceUI() {
+  const sel = $('voicePreset');
+  const list = $('voiceList');
+  sel.innerHTML = '';
+  list.innerHTML = '';
+  VOICES.forEach(v => {
+    const o = document.createElement('option');
+    o.value = v.id; o.textContent = v.name;
+    sel.appendChild(o);
+
+    const row = document.createElement('div');
+    row.className = 'vrow';
+    const label = document.createElement('div');
+    label.className = 'name';
+    label.textContent = v.name;
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = 'ev_' + v.id;
+    inp.placeholder = 'Voice ID';
+    inp.style.flex = '1.4';
+    const b = document.createElement('button');
+    b.className = 'btn small';
+    b.textContent = 'TEST';
+    b.onclick = () => native.testVoice(v.id);
+    row.appendChild(label);
+    row.appendChild(inp);
+    row.appendChild(b);
+    list.appendChild(row);
+  });
+}
 
 function openSettings() { loadForm(); $('settings').classList.add('show'); }
 function closeSettings() { $('settings').classList.remove('show'); }
+function toggleField(id) { const el = $(id); el.type = el.type === 'password' ? 'text' : 'password'; }
+function msg(t) { $('msg').textContent = t; }
 
 function loadForm() {
   let saved = {};
   try { saved = JSON.parse(native.loadSettings() || '{}'); } catch (e) {}
   const c = Object.assign({}, DEFAULTS, saved);
-  $('keyState').textContent = c.apiKey ? 'Gemini API key: saved' : 'Gemini API key: abhi save nahi hai';
+  $('keyState').textContent = c.apiKey ? 'Gemini key: saved' : 'Gemini key: abhi save nahi hai';
+  $('elevenKeyState').textContent = c.elevenKey ? 'ElevenLabs key: saved' : 'ElevenLabs key: abhi save nahi hai';
   $('apiKey').value = '';
+  $('elevenKey').value = '';
   $('model').value = c.model;
-  $('temperature').value = c.temperature; $('tempVal').textContent = Number(c.temperature).toFixed(2);
+  $('temperature').value = c.temperature;
+  $('tempVal').textContent = Number(c.temperature).toFixed(2);
   $('maxTokens').value = c.maxTokens;
   $('systemPrompt').value = c.systemPrompt;
   $('language').value = c.language;
-  $('speed').value = c.speed; $('speedVal').textContent = Number(c.speed).toFixed(2);
-  $('pitch').value = c.pitch; $('pitchVal').textContent = Number(c.pitch).toFixed(2);
   $('autoSpeak').checked = !!c.autoSpeak;
+  $('voicePreset').value = c.voicePreset;
+  VOICES.forEach(v => {
+    $('ev_' + v.id).value = (c.elevenVoices && c.elevenVoices[v.id]) || '';
+  });
 }
 
 function gather() {
+  const ev = {};
+  VOICES.forEach(v => {
+    const val = $('ev_' + v.id).value.trim();
+    if (val) ev[v.id] = val;
+  });
   return {
     apiKey: $('apiKey').value.trim(),
+    elevenKey: $('elevenKey').value.trim(),
     model: $('model').value.trim() || DEFAULTS.model,
     temperature: parseFloat($('temperature').value),
     maxTokens: Math.min(8192, Math.max(64, parseInt($('maxTokens').value) || 1024)),
     systemPrompt: $('systemPrompt').value,
     language: $('language').value.trim() || 'en-IN',
-    speed: parseFloat($('speed').value),
-    pitch: parseFloat($('pitch').value),
-    autoSpeak: $('autoSpeak').checked
+    autoSpeak: $('autoSpeak').checked,
+    voicePreset: $('voicePreset').value,
+    elevenVoices: ev
   };
 }
 
-function msg(t) { $('msg').textContent = t; }
-function saveSettings() { native.saveSettings(JSON.stringify(gather())); loadForm(); msg('Save ho gaya ✅'); }
-function testConn() { msg('Test ho raha hai...'); native.testConnection(); }
-function clearKey() { native.clearKey(); loadForm(); msg('API key hata di gayi.'); }
+function saveSettings() {
+  native.saveSettings(JSON.stringify(gather()));
+  loadForm();
+  msg('Save ho gaya ✅');
+}
+function testGemini() { msg('Test ho raha hai...'); native.testConnection(); }
+function clearGemini() { native.clearKey('gemini'); loadForm(); msg('Gemini key hata di gayi.'); }
+function clearEleven() { native.clearKey('eleven'); loadForm(); msg('ElevenLabs key hata di gayi.'); }
 function clearChat() { native.clearChat(); $('subtitle').textContent = 'Chat clear ho gayi.'; }
-function toggleKey() { const el = $('apiKey'); el.type = el.type === 'password' ? 'text' : 'password'; }
+
 
 if (window.THREE) initAvatar();
 else $('status').textContent = '3D load nahi hua. Internet check karo.';
+buildVoiceUI();
 loadForm();
 </script>
 </body>

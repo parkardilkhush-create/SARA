@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -20,8 +21,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -29,7 +37,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var brain: SaraBrain
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
+    private var player: MediaPlayer? = null
     private var ttsReady = false
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val prefs by lazy { getSharedPreferences("sara_prefs", MODE_PRIVATE) }
 
@@ -56,35 +69,84 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            ttsReady = true
-            applyVoice()
-        }
+        if (status == TextToSpeech.SUCCESS) ttsReady = true
     }
 
     private fun cfg(): JSONObject = JSONObject(prefs.getString("settings", "{}") ?: "{}")
 
-    private fun applyVoice() {
-        val c = cfg()
-        tts.language = Locale.forLanguageTag(c.optString("language", "en-IN"))
-        tts.setSpeechRate(c.optDouble("speed", 1.0).toFloat())
-        tts.setPitch(c.optDouble("pitch", 1.0).toFloat())
-    }
-
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
 
-    private fun speak(text: String) {
+    // Phone ki apni awaaz se bolna (preset ke pitch aur speed ke saath)
+    private fun speakTts(text: String, preset: String) = runOnUiThread {
         if (!ttsReady) {
             js("setState('ready')")
-            return
+            return@runOnUiThread
         }
-        applyVoice()
+        val p = VoicePresets.get(preset)
+        tts.language = Locale.forLanguageTag(cfg().optString("language", "en-IN"))
+        tts.setPitch(p.pitch)
+        tts.setSpeechRate(p.rate)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = js("setState('speaking')")
             override fun onDone(utteranceId: String?) = js("setState('ready')")
             override fun onError(utteranceId: String?) = js("setState('ready')")
         })
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sara")
+    }
+
+    // Agar ElevenLabs key aur us voice ka ID dono hon to ElevenLabs se awaaz, warna phone ki awaaz
+    private fun speak(text: String, preset: String = cfg().optString("voicePreset", "normal")) {
+        val c = cfg()
+        val key = c.optString("elevenKey")
+        val voiceId = c.optJSONObject("elevenVoices")?.optString(preset).orEmpty()
+        if (key.isNotBlank() && voiceId.isNotBlank()) {
+            scope.launch {
+                val file = try {
+                    fetchEleven(text, key, voiceId)
+                } catch (e: Exception) {
+                    null
+                }
+                if (file != null) playFile(file) else speakTts(text, preset)
+            }
+        } else {
+            speakTts(text, preset)
+        }
+    }
+
+    private suspend fun fetchEleven(text: String, key: String, voiceId: String): File =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("text", text)
+                .put("model_id", "eleven_multilingual_v2")
+                .toString()
+            val req = Request.Builder()
+                .url("https://api.elevenlabs.io/v1/text-to-speech/$voiceId")
+                .header("xi-api-key", key)
+                .header("Accept", "audio/mpeg")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) throw IllegalStateException("ElevenLabs error ${res.code}")
+                val f = File(cacheDir, "sara_voice.mp3")
+                f.outputStream().use { out -> res.body!!.byteStream().copyTo(out) }
+                f
+            }
+        }
+
+    private fun playFile(f: File) = runOnUiThread {
+        player?.release()
+        player = null
+        try {
+            val mp = MediaPlayer()
+            player = mp
+            mp.setDataSource(f.absolutePath)
+            mp.setOnPreparedListener { js("setState('speaking')"); it.start() }
+            mp.setOnCompletionListener { js("setState('ready')"); it.release(); player = null }
+            mp.setOnErrorListener { p, _, _ -> js("setState('ready')"); p.release(); player = null; true }
+            mp.prepareAsync()
+        } catch (e: Exception) {
+            js("setState('ready')")
+        }
     }
 
     private fun startListening() = runOnUiThread {
@@ -94,6 +156,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return@runOnUiThread
         }
         if (tts.isSpeaking) tts.stop()
+        player?.release()
+        player = null
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
             setRecognitionListener(object : RecognitionListener {
@@ -137,6 +201,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         scope.cancel()
         recognizer?.destroy()
         tts.shutdown()
+        player?.release()
         super.onDestroy()
     }
 
@@ -154,17 +219,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface
         fun saveSettings(json: String) {
             val incoming = JSONObject(json)
+            val old = cfg()
             // Khaali key ka matlab "purani key rakho"
-            if (incoming.optString("apiKey").isBlank()) {
-                incoming.put("apiKey", cfg().optString("apiKey"))
-            }
+            if (incoming.optString("apiKey").isBlank()) incoming.put("apiKey", old.optString("apiKey"))
+            if (incoming.optString("elevenKey").isBlank()) incoming.put("elevenKey", old.optString("elevenKey"))
             prefs.edit().putString("settings", incoming.toString()).apply()
-            runOnUiThread { applyVoice() }
         }
 
         @JavascriptInterface
-        fun clearKey() {
-            prefs.edit().putString("settings", cfg().put("apiKey", "").toString()).apply()
+        fun clearKey(which: String) {
+            val c = cfg()
+            if (which == "eleven") c.put("elevenKey", "") else c.put("apiKey", "")
+            prefs.edit().putString("settings", c.toString()).apply()
         }
 
         @JavascriptInterface
@@ -182,6 +248,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 js("window.onTest(${JSONObject.quote(result)})")
             }
+        }
+
+        @JavascriptInterface
+        fun testVoice(preset: String) = runOnUiThread {
+            speak("Namaste, main SARA hoon. Ye meri $preset awaaz hai.", preset)
         }
     }
 }
