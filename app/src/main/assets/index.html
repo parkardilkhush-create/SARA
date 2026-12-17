@@ -116,6 +116,18 @@
       </div>
       <button class="btn" onclick="clearEleven()">CLEAR ELEVENLABS KEY</button>
     </section>
+    <section>
+      <h3>OPENROUTER (FALLBACK)</h3>
+      <p class="muted">Gemini quota khatam ya error aane par ye apne-aap chalega.</p>
+      <label>OpenRouter API key</label>
+      <div class="row">
+        <input type="password" id="openRouterKey" placeholder="sk-or-...">
+        <button class="btn small" onclick="toggleField('openRouterKey')">Show</button>
+      </div>
+      <label>OpenRouter model</label>
+      <input type="text" id="openRouterModel" placeholder="meta-llama/llama-3.3-70b-instruct">
+    </section>
+
 
     <section>
       <h3>VOICE</h3>
@@ -437,6 +449,8 @@ function loadForm() {
   $('apiKey').value = '';
   $('elevenKey').value = '';
   $('model').value = c.model;
+  $('openRouterModel').value = c.openRouterModel || '';
+  $('openRouterKey').value = '';
   $('temperature').value = c.temperature;
   $('tempVal').textContent = Number(c.temperature).toFixed(2);
   $('maxTokens').value = c.maxTokens;
@@ -458,6 +472,8 @@ function gather() {
   return {
     apiKey: $('apiKey').value.trim(),
     elevenKey: $('elevenKey').value.trim(),
+    openRouterKey: $('openRouterKey').value.trim(),
+    openRouterModel: $('openRouterModel').value.trim() || 'meta-llama/llama-3.3-70b-instruct',
     model: $('model').value.trim() || DEFAULTS.model,
     temperature: parseFloat($('temperature').value),
     maxTokens: Math.min(8192, Math.max(64, parseInt($('maxTokens').value) || 1024)),
