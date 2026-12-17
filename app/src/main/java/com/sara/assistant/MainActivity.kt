@@ -104,6 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val file = try {
                     fetchEleven(text, key, voiceId)
                 } catch (e: Exception) {
+                    js("window.onVoiceError(${JSONObject.quote("ElevenLabs error: ${e.message}. Phone ki awaaz use ho rahi hai.")})")
                     null
                 }
                 if (file != null) playFile(file) else speakTts(text, preset)
