@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SARA</title>
+<style>
+  :root { --cyan:#00e5ff; --card:#0b1522; --line:#22344a; --muted:#8fa3b8; --text:#e6f7ff; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; overflow:hidden; color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    background: radial-gradient(circle at 50% 30%, #1a1236 0%, #080818 55%, #040409 100%); }
+  #app { height:100%; display:flex; flex-direction:column; padding:14px 16px 18px; gap:6px; }
+  header { display:flex; justify-content:space-between; align-items:center; }
+  h1 { font-size:26px; letter-spacing:10px; color:var(--cyan); text-shadow:0 0 14px #00e5ff99; }
+  .icon-btn { width:42px; height:42px; border-radius:50%; border:1px solid var(--line); background:none; color:#fff; font-size:20px; }
+  #stage { flex:1; position:relative; min-height:0; }
+  #three { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #status { text-align:center; color:var(--muted); font-size:16px; }
+  #subtitle { min-height:58px; text-align:center; font-size:16px; line-height:1.45; padding:6px 10px; color:#cfe9f5; }
+  #speak { width:100%; padding:16px; border:none; border-radius:40px; background:var(--cyan); color:#00121c;
+    font-size:18px; font-weight:700; box-shadow:0 0 26px #00e5ff66; }
+  #speak:disabled { opacity:.6; }
+  #speak:active { transform:scale(0.98); }
+  .label { color:var(--muted); font-size:13px; letter-spacing:1px; margin-top:4px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:6px; }
+  .chip { padding:12px 4px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--cyan); font-size:14px; }
+  .chip.wide { grid-column:span 2; }
+  #settings { position:fixed; inset:0; background:#060610; transform:translateY(100%); transition:transform .3s ease; overflow-y:auto; z-index:10; }
+  #settings.show { transform:translateY(0); }
+  .panel { padding:16px 18px 40px; }
+  .phead { display:flex; align-items:center; gap:14px; margin-bottom:8px; }
+  .phead h2 { color:var(--cyan); font-size:24px; }
+  section { border-top:1px solid var(--line); padding:18px 0; }
+  section h3 { color:var(--cyan); font-size:15px; letter-spacing:2px; margin-bottom:10px; }
+  label { display:block; color:var(--muted); font-size:13px; margin:12px 0 6px; }
+  input[type=text], input[type=password], input[type=number], textarea {
+    width:100%; background:var(--card); border:1px solid var(--line); color:var(--text); border-radius:12px; padding:12px; font-size:15px; }
+  textarea { resize:vertical; font-family:inherit; }
+  input[type=range] { width:100%; accent-color:var(--cyan); }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row input { flex:1; }
+  .btn { width:100%; padding:14px; border-radius:30px; font-size:15px; font-weight:700; letter-spacing:1px; margin-top:10px; border:1px solid var(--line); background:none; color:var(--cyan); }
+  .btn.primary { background:var(--cyan); color:#00121c; border:none; }
+  .btn.small { width:auto; margin:0; padding:12px 16px; }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .muted { color:var(--muted); font-size:14px; line-height:1.5; }
+  .toggle { display:flex; justify-content:space-between; align-items:center; margin-top:14px; font-size:15px; }
+  .toggle input { width:22px; height:22px; accent-color:var(--cyan); }
+  #msg { min-height:20px; color:#7dffb3; font-size:14px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div style="width:42px"></div>
+    <h1>SARA</h1>
+    <button class="icon-btn" onclick="openSettings()" aria-label="Settings">⚙</button>
+  </header>
+  <div id="stage"><canvas id="three"></canvas></div>
+  <div id="status">Ready</div>
+  <div id="subtitle">Mujhse kuch bhi bolo. Main phone bhi chala sakti hoon.</div>
+  <button id="speak" onclick="listen()">🎙  Speak to SARA</button>
+  <div class="label">QUICK ACTIONS</div>
+  <div class="grid">
+    <button class="chip" onclick="quick('Mujhe phone ki koi app kholni hai, kaunsi app?')">Apps</button>
+    <button class="chip" onclick="quick('YouTube kholo')">YouTube</button>
+    <button class="chip" onclick="quick('Mujhe ek chhota coding example do, Python mein')">Coding</button>
+    <button class="chip wide" onclick="quick('Batao tum phone par kya kya control kar sakti ho')">Screen Control</button>
+    <button class="chip" onclick="quick('Mujhse normal baat karo, mera mood thoda off hai')">AI Chat</button>
+  </div>
+</div>
+
+<div id="settings">
+  <div class="panel">
+    <div class="phead">
+      <button class="icon-btn" onclick="closeSettings()" aria-label="Back">←</button>
+      <h2>Settings</h2>
+    </div>
+    <section>
+      <h3>AI BRAIN</h3>
+      <p id="keyState" class="muted"></p>
+      <label>Gemini API key (khaali chhodo to purani key rahegi)</label>
+      <div class="row">
+        <input type="password" id="apiKey" placeholder="AIza...">
+        <button class="btn small" onclick="toggleKey()">Show</button>
+      </div>
+      <label>Model</label>
+      <input type="text" id="model" placeholder="gemini-2.0-flash">
+      <label>Temperature: <span id="tempVal"></span></label>
+      <input type="range" id="temperature" min="0" max="1" step="0.01" oninput="tempVal.textContent=this.value">
+      <label>Max output tokens (64 - 8192)</label>
+      <input type="number" id="maxTokens" min="64" max="8192">
+      <label>System prompt</label>
+      <textarea id="systemPrompt" rows="6"></textarea>
+      <div class="btns">
+        <button class="btn primary" onclick="saveSettings()">SAVE</button>
+        <button class="btn" onclick="testConn()">TEST CONNECTION</button>
+      </div>
+      <button class="btn" onclick="clearKey()">CLEAR KEY</button>
+      <div id="msg"></div>
+    </section>
+    <section>
+      <h3>VOICE</h3>
+      <label>Language tag (en-IN, hi-IN, en-US)</label>
+      <input type="text" id="language" placeholder="en-IN">
+      <label>Speech speed: <span id="speedVal"></span></label>
+      <input type="range" id="speed" min="0.5" max="2" step="0.05" oninput="speedVal.textContent=this.value">
+      <label>Pitch: <span id="pitchVal"></span></label>
+      <input type="range" id="pitch" min="0.5" max="2" step="0.05" oninput="pitchVal.textContent=this.value">
+      <div class="toggle"><span>Auto speak replies</span><input type="checkbox" id="autoSpeak"></div>
+    </section>
+    <section>
+      <h3>PRIVACY</h3>
+      <p class="muted">Chat history sirf is session mein rehti hai. API key phone ke andar save hoti hai aur sirf Google Gemini ko request ke time bheji jaati hai.</p>
+      <button class="btn" onclick="clearChat()">CLEAR CHAT</button>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const native = window.Android || {
+  startListening(){}, ask(t){}, loadSettings(){ return '{}'; },
+  saveSettings(){}, clearKey(){}, clearChat(){}, testConnection(){}
+};
+const $ = id => document.getElementById(id);
+
+const STATES = {
+  ready:     { label: 'Ready',             color: 0x00e5ff },
+  listening: { label: 'Sun rahi hoon...',  color: 0xff4fa3 },
+  thinking:  { label: 'Soch rahi hoon...', color: 0xa855f7 },
+  speaking:  { label: 'Bol rahi hoon...',  color: 0x22ff88 }
+};
+let state = 'ready';
+
+let renderer, scene, camera, avatar, head, torso, eyeL, eyeR, mouth, glow, trimMat, irisMat;
+let hairLocks = [];
+const color = new THREE.Color(STATES.ready.color);
+const target = new THREE.Color(STATES.ready.color);
+let nextBlink = 2.5, blinkAt = -10;
+
+function initAvatar() {
+  renderer = new THREE.WebGLRenderer({ canvas: $('three'), antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.set(0, -1.2, 11);
+  camera.lookAt(0, -1.2, 0);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+  const key = new THREE.DirectionalLight(0xffffff, 0.85);
+  key.position.set(3, 5, 7); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xbfe9ff, 0.35);
+  fill.position.set(-4, 2, 3); scene.add(fill);
+  glow = new THREE.PointLight(0x00e5ff, 1.2, 25);
+  glow.position.set(0, 0.5, 4); scene.add(glow);
+
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.45 }, o));
+  const skin = M(0xffdcc8, { roughness: 0.55 });
+  const skinShade = M(0xf2b7a0, { roughness: 0.6 });
+  const hair = M(0x2b1c4f, { roughness: 0.35 });
+  const hairHi = M(0x5b4a92, { roughness: 0.3 });
+  const white = M(0xffffff, { roughness: 0.15 });
+  irisMat = M(0x18b6d8, { roughness: 0.2, emissive: 0x0a4a5c, emissiveIntensity: 0.4 });
+  const pupil = M(0x05060c, { roughness: 0.2 });
+  const lip = M(0xe8577f, { roughness: 0.35 });
+  const blush = new THREE.MeshStandardMaterial({ color: 0xff8fb1, roughness: 0.5, transparent: true, opacity: 0.55 });
+  const dark = M(0x3a1a2a, { roughness: 0.5 });
+  const dress = M(0x7c3aed, { roughness: 0.4 });
+  trimMat = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.8 });
+
+  const mesh = (geo, mat, p, s, r) => {
+    const m = new THREE.Mesh(geo, mat);
+    if (p) m.position.set(p[0], p[1], p[2]);
+    if (s) m.scale.set(s[0], s[1], s[2]);
+    if (r) m.rotation.set(r[0], r[1], r[2]);
+    return m;
+  };
+  const sph = (r, seg = 40) => new THREE.SphereGeometry(r, seg, seg);
+
+  avatar = new THREE.Group(); scene.add(avatar);
+  head = new THREE.Group(); avatar.add(head);
+
+  head.add(mesh(sph(1.22, 56), hair, [0, 0.05, -0.15], [1.08, 1.12, 1.0]));
+  head.add(mesh(sph(0.9, 32), hair, [0, -0.95, -0.55], [1.15, 1.6, 0.8]));
+  head.add(mesh(sph(1, 56), skin, [0, -0.12, 0], [0.92, 1.02, 0.88]));
+  head.add(mesh(new THREE.SphereGeometry(1.1, 56, 40, 0, Math.PI * 2, 0, Math.PI * 0.36), hair, [0, 0.08, 0.02], [1.0, 1.0, 0.95]));
+  head.add(mesh(sph(0.5, 24), hairHi, [0.45, 0.75, 0.9], [0.7, 0.12, 0.2]));
+
+  for (const side of [-1, 1]) {
+    const lock = mesh(sph(0.42, 32), hair, [side * 0.95, -0.4, 0.2], [0.55, 1.9, 0.55]);
+    hairLocks.push(lock); head.add(lock);
+  }
+
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Group();
+    eye.position.set(side * 0.38, 0.02, 0.86);
+    eye.add(mesh(sph(0.27, 32), white, [0, 0, 0], [1, 1.15, 0.35]));
+    eye.add(mesh(sph(0.19, 32), irisMat, [0, -0.01, 0.1], [1, 1.1, 0.35]));
+    eye.add(mesh(sph(0.1, 24), pupil, [0, -0.01, 0.17], [1, 1, 0.4]));
+    eye.add(mesh(sph(0.05, 16), white, [0.07, 0.07, 0.2]));
+    eye.add(mesh(new THREE.BoxGeometry(0.62, 0.06, 0.12), dark, [0, 0.29, 0.06], null, [0, 0, side * -0.08]));
+    head.add(eye);
+    if (side < 0) eyeL = eye; else eyeR = eye;
+  }
+
+  head.add(mesh(sph(0.05, 16), skinShade, [0, -0.25, 1.0], [1, 0.7, 0.8]));
+  head.add(mesh(sph(0.15, 24), blush, [-0.62, -0.3, 0.82], [1, 0.55, 0.25]));
+  head.add(mesh(sph(0.15, 24), blush, [0.62, -0.3, 0.82], [1, 0.55, 0.25]));
+  mouth = mesh(sph(0.12, 24), dark, [0, -0.52, 0.89], [1.3, 0.2, 0.4]);
+  head.add(mouth);
+  head.add(mesh(sph(0.12, 24), lip, [0, -0.5, 0.92], [1.7, 0.42, 0.5]));
+
+  head.add(mesh(sph(0.1, 24), trimMat, [0.7, 0.78, 0.86], [1.5, 0.8, 0.6]));
+  for (const side of [-1, 1]) head.add(mesh(sph(0.07, 16), trimMat, [side * 1.02, -0.45, 0.05]));
+
+  avatar.add(mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.45, 32), skin, [0, -1.3, 0]));
+  torso = mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.85, 48), dress, [0, -1.9, 0]);
+  avatar.add(torso);
+  avatar.add(mesh(new THREE.TorusGeometry(0.46, 0.035, 12, 48), trimMat, [0, -2.3, 0], null, [Math.PI / 2, 0, 0]));
+  avatar.add(mesh(new THREE.TorusGeometry(0.26, 0.025, 12, 40), trimMat, [0, -1.45, 0.18], null, [Math.PI / 2 - 0.3, 0, 0]));
+  avatar.add(mesh(new THREE.CylinderGeometry(0.5, 1.0, 1.1, 48), dress, [0, -2.85, 0]));
+  avatar.add(mesh(new THREE.TorusGeometry(0.98, 0.04, 12, 64), trimMat, [0, -3.4, 0], null, [Math.PI / 2, 0, 0]));
+
+  for (const side of [-1, 1]) {
+    avatar.add(mesh(sph(0.2, 24), dress, [side * 0.45, -1.5, 0]));
+    avatar.add(mesh(new THREE.CylinderGeometry(0.12, 0.1, 1.0, 24), skin, [side * 0.62, -1.9, 0], null, [0, 0, side * -0.18]));
+    avatar.add(mesh(sph(0.16, 20), skin, [side * 0.72, -2.45, 0.05]));
+  }
+  for (const side of [-1, 1]) {
+    avatar.add(mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.9, 24), skin, [side * 0.2, -3.85, 0]));
+    avatar.add(mesh(sph(0.18, 20), dark, [side * 0.2, -4.35, 0.1], [1.2, 0.6, 1.6]));
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  requestAnimationFrame(animate);
+}
+
+function resize() {
+  const canvas = $('three');
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h || !renderer) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+function animate() {
+  const t = performance.now() / 1000;
+  avatar.position.y = Math.sin(t * 1.5) * 0.06;
+  head.rotation.y = Math.sin(t * 0.5) * 0.1;
+  head.rotation.z += ((state === 'listening' ? 0.12 : 0) - head.rotation.z) * 0.08;
+  head.rotation.x += ((state === 'thinking' ? Math.sin(t * 4) * 0.07 : 0) - head.rotation.x) * 0.15;
+  hairLocks.forEach((l, i) => { l.rotation.z = Math.sin(t * 1.3 + i * 1.5) * 0.05; });
+  torso.scale.y = 1 + Math.sin(t * 2) * 0.01;
+  if (t > nextBlink) { blinkAt = t; nextBlink = t + 2.5 + Math.random() * 2; }
+  const blink = (t - blinkAt < 0.12) ? 0.1 : 1;
+  eyeL.scale.y = blink;
+  eyeR.scale.y = blink;
+  mouth.scale.y = state === 'speaking' ? 0.2 + Math.abs(Math.sin(t * 15)) * 1.4 : 0.2;
+  target.setHex(STATES[state].color);
+  color.lerp(target, 0.06);
+  trimMat.color.copy(color);
+  trimMat.emissive.copy(color);
+  irisMat.emissive.copy(color).multiplyScalar(0.4);
+  glow.color.copy(color);
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+
+window.setState = s => {
+  state = STATES[s] ? s : 'ready';
+  $('status').textContent = STATES[state].label;
+  $('speak').disabled = state !== 'ready';
+};
+window.onHeard = text => { $('subtitle').textContent = 'Aap: ' + text; };
+window.onReply = text => { $('subtitle').textContent = text; };
+window.onTest = r => msg(r);
+
+function listen() { native.startListening(); }
+function quick(prompt) { native.ask(prompt); }
+
+const DEFAULTS = {
+  apiKey: '', model: 'gemini-2.0-flash', temperature: 0.7, maxTokens: 1024,
+  systemPrompt: 'Tum SARA ho, ek advanced personal AI assistant. Tum ek friendly, calm, smart aur caring female AI assistant ho. Tum hamesha ye jaanti ho ki tum AI ho aur insaan hone ka dikhava nahi karti.',
+  language: 'en-IN', speed: 1, pitch: 1, autoSpeak: true
+};
+
+function openSettings() { loadForm(); $('settings').classList.add('show'); }
+function closeSettings() { $('settings').classList.remove('show'); }
+
+function loadForm() {
+  let saved = {};
+  try { saved = JSON.parse(native.loadSettings() || '{}'); } catch (e) {}
+  const c = Object.assign({}, DEFAULTS, saved);
+  $('keyState').textContent = c.apiKey ? 'Gemini API key: saved' : 'Gemini API key: abhi save nahi hai';
+  $('apiKey').value = '';
+  $('model').value = c.model;
+  $('temperature').value = c.temperature; $('tempVal').textContent = Number(c.temperature).toFixed(2);
+  $('maxTokens').value = c.maxTokens;
+  $('systemPrompt').value = c.systemPrompt;
+  $('language').value = c.language;
+  $('speed').value = c.speed; $('speedVal').textContent = Number(c.speed).toFixed(2);
+  $('pitch').value = c.pitch; $('pitchVal').textContent = Number(c.pitch).toFixed(2);
+  $('autoSpeak').checked = !!c.autoSpeak;
+}
+
+function gather() {
+  return {
+    apiKey: $('apiKey').value.trim(),
+    model: $('model').value.trim() || DEFAULTS.model,
+    temperature: parseFloat($('temperature').value),
+    maxTokens: Math.min(8192, Math.max(64, parseInt($('maxTokens').value) || 1024)),
+    systemPrompt: $('systemPrompt').value,
+    language: $('language').value.trim() || 'en-IN',
+    speed: parseFloat($('speed').value),
+    pitch: parseFloat($('pitch').value),
+    autoSpeak: $('autoSpeak').checked
+  };
+}
+
+function msg(t) { $('msg').textContent = t; }
+function saveSettings() { native.saveSettings(JSON.stringify(gather())); loadForm(); msg('Save ho gaya ✅'); }
+function testConn() { msg('Test ho raha hai...'); native.testConnection(); }
+function clearKey() { native.clearKey(); loadForm(); msg('API key hata di gayi.'); }
+function clearChat() { native.clearChat(); $('subtitle').textContent = 'Chat clear ho gayi.'; }
+function toggleKey() { const el = $('apiKey'); el.type = el.type === 'password' ? 'text' : 'password'; }
+
+if (window.THREE) initAvatar();
+else $('status').textContent = '3D load nahi hua. Internet check karo.';
+loadForm();
+</script>
+</body>
+</html>

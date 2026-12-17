@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SARA</string>
+    <string name="sara_a11y_desc">SARA aapke phone ko voice command se control karne ke liye accessibility use karti hai. Ye sirf aapke kehne par kaam karti hai.</string>
+</resources>
