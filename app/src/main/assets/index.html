@@ -8,7 +8,7 @@
   :root { --cyan:#00e5ff; --card:#0b1522; --line:#22344a; --muted:#8fa3b8; --text:#e6f7ff; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   html, body { height:100%; overflow:hidden; color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
-    background: radial-gradient(circle at 50% 30%, #1a1236 0%, #080818 55%, #040409 100%); }
+    background:#020207; }
   #app { height:100%; display:flex; flex-direction:column; padding:14px 16px 18px; gap:6px; }
   header { display:flex; justify-content:space-between; align-items:center; }
   h1 { font-size:26px; letter-spacing:10px; color:var(--cyan); text-shadow:0 0 14px #00e5ff99; }
@@ -60,7 +60,7 @@
     <h1>SARA</h1>
     <button class="icon-btn" onclick="openSettings()" aria-label="Settings">⚙</button>
   </header>
-  <div id="stage"><canvas id="three"></canvas></div>
+  <div id="stage"><canvas id="three"></canvas><div style="position:absolute;top:8px;left:0;right:0;text-align:center;font-size:10px;letter-spacing:4px;color:#9b78ff;text-shadow:0 0 12px #8b35ff;pointer-events:none">S A R A  •  I N F I N I T Y  C O R E</div></div>
   <div id="status">Ready</div>
   <div id="subtitle">Mujhse kuch bhi bolo. Main phone bhi chala sakti hoon.</div>
   <button id="speak" onclick="listen()">🎙  Speak to SARA</button>
@@ -183,10 +183,10 @@ function initAvatar() {
   const skinShade = M(0xf0b9a0, { roughness: 0.6 });
   const hair = M(0x5a3420, { roughness: 0.35 });
   const hairHi = M(0x8a5a36, { roughness: 0.3 });
-  const white = M(0xffffff, { roughness: 0.2 });
-  const cardigan = M(0xf6cf4a, { roughness: 0.5 });
-  const skirt = M(0x9fd8a0, { roughness: 0.5 });
-  const skirtShade = M(0x7fbf84, { roughness: 0.55 });
+  const white = M(0xf2eaff, { roughness: 0.28 });
+  const cardigan = M(0x7136b5, { roughness: 0.42, metalness: 0.12 });
+  const skirt = M(0x8b55c7, { roughness: 0.48 });
+  const skirtShade = M(0x55258d, { roughness: 0.55 });
   const shoe = M(0x6b4a3a, { roughness: 0.4 });
   const dark = M(0x2a1a14, { roughness: 0.5 });
   irisMat = M(0x5b3418, { roughness: 0.2, emissive: 0x00e5ff, emissiveIntensity: 0.15 });
@@ -204,6 +204,42 @@ function initAvatar() {
     return m;
   };
   const sph = (r, seg = 40) => new THREE.SphereGeometry(r, seg, seg);
+
+  // SARA INFINITY CORE: a living electric plasma sun floating behind the avatar.
+  const core = new THREE.Group();
+  core.position.set(0, -1.25, -3.0);
+  scene.add(core);
+  const coreGlow = new THREE.MeshBasicMaterial({ color: 0xff9b35, transparent: true, opacity: 0.16 });
+  const coreBall = new THREE.Mesh(new THREE.SphereGeometry(1.72, 48, 48), coreGlow);
+  core.add(coreBall);
+  const plasma = new THREE.Mesh(new THREE.SphereGeometry(1.48, 48, 48), new THREE.MeshBasicMaterial({ color: 0xff8a18, wireframe: true, transparent: true, opacity: 0.34 }));
+  core.add(plasma);
+  const ringMats = [0x8b35ff, 0x00cfff, 0xff9b26].map(c => new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:0.88 }));
+  const energyRings = [];
+  for (let i=0;i<3;i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.05 + i*0.23, 0.018 + i*0.006, 8, 180), ringMats[i]);
+    ring.rotation.set(0.45 + i*0.42, 0.25 + i*0.55, i*0.7);
+    core.add(ring); energyRings.push(ring);
+  }
+  const arcs=[];
+  for(let k=0;k<9;k++) {
+    const pts=[]; const phase=k*Math.PI*2/9;
+    for(let j=0;j<=48;j++) {
+      const u=j/48, a=phase+u*Math.PI*2.2, r=1.58+0.18*Math.sin(u*18+k);
+      pts.push(new THREE.Vector3(Math.cos(a)*r, Math.sin(a*1.3+phase)*0.62, Math.sin(a)*r*0.72));
+    }
+    const curve=new THREE.CatmullRomCurve3(pts);
+    const arc=new THREE.Mesh(new THREE.TubeGeometry(curve,100,0.018,5,false),new THREE.MeshBasicMaterial({color:k%3===0?0xffa52f:(k%3===1?0x8d3cff:0x16cfff),transparent:true,opacity:0.9}));
+    core.add(arc); arcs.push(arc);
+  }
+  const sparkGeo=new THREE.BufferGeometry(), sparkPos=[];
+  for(let i=0;i<420;i++) {
+    const rr=2.15+Math.random()*1.8, a=Math.random()*Math.PI*2, y=(Math.random()-0.5)*2.7;
+    sparkPos.push(Math.cos(a)*rr,y,Math.sin(a)*rr*0.72);
+  }
+  sparkGeo.setAttribute('position',new THREE.Float32BufferAttribute(sparkPos,3));
+  const sparks=new THREE.Points(sparkGeo,new THREE.PointsMaterial({color:0x8e6bff,size:0.035,transparent:true,opacity:0.9}));
+  core.add(sparks);
 
   avatar = new THREE.Group(); scene.add(avatar);
   head = new THREE.Group(); avatar.add(head);
@@ -294,6 +330,16 @@ function resize() {
 
 function animate() {
   const t = performance.now() / 1000;
+  const active = state === 'listening' ? 1.65 : (state === 'speaking' ? 1.9 : (state === 'thinking' ? 1.35 : 1));
+  core.rotation.y = t * 0.12;
+  core.rotation.z = Math.sin(t * 0.35) * 0.08;
+  coreBall.scale.setScalar(1 + Math.sin(t * (state === 'listening' ? 8 : 2.2)) * 0.045 * active);
+  coreGlow.opacity = 0.13 + (0.07 * active) + Math.sin(t*3)*0.025;
+  plasma.rotation.set(t*0.08, -t*0.16, t*0.11);
+  energyRings.forEach((r,i)=>{ r.rotation.x += (0.002 + i*0.0007) * (state === 'ready' ? 1 : 2.8); r.rotation.z += 0.0015 * (i%2 ? -1 : 1) * active; });
+  arcs.forEach((a,i)=>{ a.rotation.y = Math.sin(t*0.8+i)*0.16; a.rotation.x = Math.cos(t*0.55+i*0.7)*0.12; });
+  sparks.rotation.y = -t*0.045*active;
+  glow.intensity = 0.8 + active*0.5;
   avatar.position.y = Math.sin(t * 1.5) * 0.06;
   head.rotation.y = Math.sin(t * 0.5) * 0.1;
   head.rotation.z += ((state === 'listening' ? 0.12 : 0) - head.rotation.z) * 0.08;
